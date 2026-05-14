@@ -107,13 +107,13 @@ fn aib_name(id: u16) -> Option<&'static str> {
 #[derive(Deserialize, Debug)]
 #[serde(rename_all = "PascalCase")]
 #[allow(dead_code)]
-struct Win32PhysicalMemoryBrief {
-    speed: Option<u32>,
-    configured_clock_speed: Option<u32>,
+pub(super) struct Win32PhysicalMemoryBrief {
+    pub(super) speed: Option<u32>,
+    pub(super) configured_clock_speed: Option<u32>,
     #[serde(rename = "SMBIOSMemoryType")]
-    smbios_memory_type: Option<u32>,
-    bank_label: Option<String>,
-    device_locator: Option<String>,
+    pub(super) smbios_memory_type: Option<u32>,
+    pub(super) bank_label: Option<String>,
+    pub(super) device_locator: Option<String>,
 }
 
 fn ram_type_label(smbios_type: u32) -> &'static str {
@@ -270,13 +270,13 @@ pub fn get_system_summary() -> SystemSummary {
     } else {
         let mut chans: std::collections::HashSet<char> = std::collections::HashSet::new();
         for m in &mems {
-            let loc = m
-                .device_locator
-                .as_deref()
-                .or(m.bank_label.as_deref())
-                .unwrap_or("");
-            if let Some(ch) = super::memory::extract_channel_letter(loc) {
-                chans.insert(ch);
+            let dev = m.device_locator.as_deref().unwrap_or("");
+            let bank = m.bank_label.as_deref().unwrap_or("");
+            // Try both fields — channel info can live in either depending on SMBIOS
+            let ch = super::memory::extract_channel_letter(dev)
+                .or_else(|| super::memory::extract_channel_letter(bank));
+            if let Some(c) = ch {
+                chans.insert(c);
             }
         }
         Some(chans.len().max(1) as u32)

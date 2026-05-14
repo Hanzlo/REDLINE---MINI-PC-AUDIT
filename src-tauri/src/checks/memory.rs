@@ -160,14 +160,15 @@ pub fn check_channels() -> Finding {
     let mut channels: std::collections::HashSet<char> = std::collections::HashSet::new();
     let mut banks_used: std::collections::HashSet<String> = std::collections::HashSet::new();
     for m in &modules {
-        let loc = m
-            .device_locator
-            .as_deref()
-            .or(m.bank_label.as_deref())
-            .unwrap_or("");
-        banks_used.insert(loc.to_string());
-        if let Some(ch) = extract_channel_letter(loc) {
-            channels.insert(ch);
+        let dev_loc = m.device_locator.as_deref().unwrap_or("");
+        let bank = m.bank_label.as_deref().unwrap_or("");
+        banks_used.insert(format!("{dev_loc}|{bank}"));
+        // Check BOTH DeviceLocator and BankLabel — some SMBIOS implementations put the
+        // channel info only in BankLabel (e.g. "P0 CHANNEL A") with a generic
+        // DeviceLocator like "DIMM 1". ASRock B450M Steel Legend is one such board.
+        let ch = extract_channel_letter(dev_loc).or_else(|| extract_channel_letter(bank));
+        if let Some(c) = ch {
+            channels.insert(c);
         }
     }
 
