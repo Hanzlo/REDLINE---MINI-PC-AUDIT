@@ -166,8 +166,7 @@ pub fn check_channels() -> Finding {
             .or(m.bank_label.as_deref())
             .unwrap_or("");
         banks_used.insert(loc.to_string());
-        // Extract the channel letter — typically A, B, C, D
-        if let Some(ch) = loc.chars().find(|c| matches!(c, 'A'..='H')) {
+        if let Some(ch) = extract_channel_letter(loc) {
             channels.insert(ch);
         }
     }
@@ -222,6 +221,58 @@ pub fn check_channels() -> Finding {
 struct MemTypeRow {
     #[serde(rename = "SMBIOSMemoryType")]
     smbios_memory_type: Option<u32>,
+}
+
+/// Extract the memory channel letter (A, B, C, D…) from a DeviceLocator string.
+///
+/// Naive "first letter A-H" fails on ASRock and many AMD boards because "DIMM_A2" starts
+/// with 'D' (in "DIMM") which is in the A-H range. We need to look for specific patterns:
+///   - `DIMM_X` style (ASRock, MSI on some boards) — letter after underscore
+///   - `ChannelX-DIMM` style (ASUS, MSI) — letter after "Channel"
+///   - `XDIMM0` / `DIMM_X1` style — letter immediately before a digit
+///
+/// Falls back to None when we genuinely can't tell, instead of guessing wrong.
+pub fn extract_channel_letter(loc: &str) -> Option<char> {
+    let upper = loc.to_uppercase();
+
+    // ASUS / MSI pattern: "ChannelA-DIMM0" or "CHANNEL_A_DIMM"
+    if let Some(idx) = upper.find("CHANNEL") {
+        let rest = &upper[idx + 7..];
+        let c = rest.chars().find(|c| c.is_alphabetic());
+        if let Some(c) = c {
+            if matches!(c, 'A'..='H') {
+                return Some(c);
+            }
+        }
+    }
+
+    // ASRock / many AMD: "DIMM_A1", "DIMM_B2"  → letter right after underscore
+    if let Some(idx) = upper.find("DIMM_") {
+        if let Some(c) = upper[idx + 5..].chars().next() {
+            if matches!(c, 'A'..='H') {
+                return Some(c);
+            }
+        }
+    }
+
+    // Generic fallback: find a single letter A-H directly followed by a digit
+    // ("A1", "B2", "A_DIMM_0" etc.). Walk char-by-char with peekahead.
+    let bytes: Vec<char> = upper.chars().collect();
+    for (i, &c) in bytes.iter().enumerate() {
+        if !matches!(c, 'A'..='H') {
+            continue;
+        }
+        // Reject if previous char is also alphabetic (we want isolated channel letter)
+        if i > 0 && bytes[i - 1].is_alphabetic() {
+            continue;
+        }
+        // Accept if next char is a digit
+        if bytes.get(i + 1).map(|n| n.is_ascii_digit()).unwrap_or(false) {
+            return Some(c);
+        }
+    }
+
+    None
 }
 
 /// Platform info — surfaces an upgrade opportunity for DDR4 systems. Pure FYI, never blocks

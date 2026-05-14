@@ -1,6 +1,6 @@
 {
   "name": "redline",
-  "version": "0.1.2",
+  "version": "0.1.3",
   "description": "PC hardware audit — find the redline you're not hitting",
   "type": "module",
   "scripts": {

@@ -263,7 +263,8 @@ pub fn get_system_summary() -> SystemSummary {
         .iter()
         .find_map(|m| m.smbios_memory_type)
         .map(|t| ram_type_label(t).to_string());
-    // Channel count = distinct first letter (A/B/C/D) across all DeviceLocator/BankLabel values.
+    // Channel count = distinct channel letter (A/B/C/D) across all DeviceLocator/BankLabel
+    // values. Uses the smarter extractor in memory.rs to avoid matching 'D' in "DIMM_".
     let ram_channels = if mems.is_empty() {
         None
     } else {
@@ -274,7 +275,7 @@ pub fn get_system_summary() -> SystemSummary {
                 .as_deref()
                 .or(m.bank_label.as_deref())
                 .unwrap_or("");
-            if let Some(ch) = loc.chars().find(|c| matches!(c, 'A'..='H')) {
+            if let Some(ch) = super::memory::extract_channel_letter(loc) {
                 chans.insert(ch);
             }
         }
